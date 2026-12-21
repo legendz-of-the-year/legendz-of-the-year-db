@@ -1,5 +1,7 @@
 // Edge Function aviso-abertura (21/12/2026): e-mail "a votação abriu" pelo Resend.
-// Chamada pelo pg_cron (migração 033) com o cabeçalho x-aviso-segredo. Deploy sem verificação de JWT:
+// Chamada pelo pg_cron de hora em hora (migrações 033/034) com o cabeçalho x-aviso-segredo.
+// Um e-mail só, com os inscritos em cópia oculta (Rodrigo, 21/12): o Resend aceita até 50 destinatários
+// por e-mail, então vai 1 e-mail para cada 49 pessoas (o "Para" é o próprio remetente). Deploy sem verificação de JWT:
 //   supabase functions deploy aviso-abertura --no-verify-jwt
 // Secrets da função: RESEND_API_KEY, AVISO_SEGREDO (o mesmo do Vault aviso_segredo);
 // opcionais AVISO_REMETENTE e SITE_URL. SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY vêm do próprio Supabase.
@@ -8,6 +10,8 @@
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SITE = (env('SITE_URL') || 'https://marvellegends.com.br').replace(/\/$/, '');
 const REMETENTE = env('AVISO_REMETENTE') || 'Marvel Legends do Ano <aviso@marvellegends.com.br>';
+const PARA = env('AVISO_PARA') || (REMETENTE.match(/<([^>]+)>/)?.[1] ?? REMETENTE); // "Para" visível
+const POR_EMAIL = 49;                 // + o "Para" = 50, limite do Resend
 const ASSUNTO = 'A votação das melhores Marvel Legends de 2026 abriu!';
 
 const json = (corpo: unknown, status = 200) =>
@@ -44,8 +48,8 @@ async function hash(t: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-function email(apelido: string | null, p: { fim: string; resultado: string } | null) {
-  const ola = apelido ? `Olá, ${apelido}!` : 'Olá!';
+function email(p: { fim: string; resultado: string } | null) {
+  const ola = 'Olá!';
   const ate = p ? `Você pode votar até ${p.fim}${p.resultado ? `, e o resultado sai em ${p.resultado}` : ''}.` : '';
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#0b0c10;font-family:Arial,Helvetica,sans-serif;color:#f2f3f5">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c10"><tr><td align="center" style="padding:24px 12px">
@@ -66,11 +70,12 @@ Para desmarcar, <a href="${SITE}/" style="color:#ffd85a">entre no site</a> e abr
   return { subject: ASSUNTO, html, text };
 }
 
-async function resend(lote: { para: string; apelido: string | null }[], p: Awaited<ReturnType<typeof prazo>>, chave: string) {
-  const r = await fetch('https://api.resend.com/emails/batch', {
+// um e-mail: Para = remetente, Cco = a lista (ninguém vê o e-mail dos outros)
+async function resend(cco: string[], p: Awaited<ReturnType<typeof prazo>>, chave: string) {
+  const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json', 'Idempotency-Key': chave },
-    body: JSON.stringify(lote.map(l => ({ from: REMETENTE, to: [l.para], ...email(l.apelido, p) }))),
+    body: JSON.stringify({ from: REMETENTE, to: [PARA], bcc: cco, ...email(p) }),
   });
   if (!r.ok) throw new Error(`resend ${r.status} ${await r.text()}`);
 }
@@ -84,7 +89,7 @@ Deno.serve(async req => {
 
   if (typeof corpo.teste_para === 'string' && /^[^\s@]+@[^\s@]+$/.test(corpo.teste_para)) {
     try {
-      await resend([{ para: corpo.teste_para, apelido: 'teste' }], await prazo(), crypto.randomUUID());
+      await resend([corpo.teste_para], await prazo(), crypto.randomUUID());
       return json({ teste: true, enviados: 1 });
     } catch (e) { console.error(e); return json({ erro: String(e) }, 502); }
   }
@@ -92,12 +97,12 @@ Deno.serve(async req => {
   const p = await prazo();
   if (!p) return json({ enviados: 0, motivo: 'nenhuma votação aberta' });
   let enviados = 0;
-  for (let rodada = 0; rodada < 10; rodada++) { // até 1000 por chamada; o resto vai na próxima (5 min)
+  for (let rodada = 0; rodada < 20; rodada++) { // até 980 por chamada; o resto vai na próxima hora
     const lote: { user_id: string; email: string; apelido: string | null }[] =
-      await banco('rpc/aviso_reservar', { method: 'POST', body: JSON.stringify({ p_limite: 100 }) });
+      await banco('rpc/aviso_reservar', { method: 'POST', body: JSON.stringify({ p_limite: POR_EMAIL }) });
     if (!lote?.length) break;
     try {
-      await resend(lote.map(l => ({ para: l.email, apelido: l.apelido })), p, await hash(lote.map(l => l.user_id).sort().join(',')));
+      await resend(lote.map(l => l.email), p, await hash(lote.map(l => l.user_id).sort().join(',')));
       enviados += lote.length;
     } catch (e) {
       console.error(e);
