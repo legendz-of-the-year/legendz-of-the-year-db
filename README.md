@@ -38,3 +38,14 @@ supabase db query --remote="<mesma URI>" -f supabase/producao/lancamento.sql
 
 `supabase/producao/lancamento.sql` é só da produção: abertura 01/01/2027 00:00 BRT, fim no fim do dia
 01/02/2027 e zero votos. Rodar de novo antes de divulgar.
+
+## Módulo gerencial (migrações 035 a 037)
+
+Acesso pela tabela `admins`; toda função `admin_*` confere o papel de quem está logado. O primeiro dono entra à mão,
+uma vez por ambiente: `supabase/gerencial/primeiro_dono.sql` (trocar o marcador só no SQL Editor; o repositório é público).
+
+Lembrete a quem não votou: Edge Function `lembrete-voto`, deploy manual (não vai pela Action):
+
+```
+supabase functions deploy lembrete-voto --no-verify-jwt --use-api --project-ref <ref>
+```
