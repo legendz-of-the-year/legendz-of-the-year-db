@@ -1,6 +1,7 @@
 # Migrações do banco:
 #   push em feature/**  -> supabase db push no DEV        (environment "dev")
 #   push em main        -> supabase db push na PRODUÇÃO   (environment "production", com aprovação)
+# Nos dois casos os testes (testes.yml) rodam antes; se falharem, nada é aplicado.
 # Segredo em cada environment: SUPABASE_DB_URL = URI do Session pooler (com a senha codificada e ?sslmode=require).
 # supabase/producao/lancamento.sql NÃO roda aqui: é manual e só na produção.
 name: Migrações
@@ -12,7 +13,11 @@ on:
   workflow_dispatch:
 
 jobs:
+  testes:
+    uses: ./.github/workflows/testes.yml
+
   dev:
+    needs: testes
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: dev
@@ -27,6 +32,7 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
   producao:
+    needs: testes
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
