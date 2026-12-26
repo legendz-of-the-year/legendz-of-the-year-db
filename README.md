@@ -49,3 +49,14 @@ Lembrete a quem não votou: Edge Function `lembrete-voto`, deploy manual (não v
 ```
 supabase functions deploy lembrete-voto --no-verify-jwt --use-api --project-ref <ref>
 ```
+
+## Testes
+
+```
+npm install
+npm test
+```
+
+Sobem um Postgres em memória, rodam todas as migrações e testam voto, resultado, permissões, módulo gerencial e as Edge
+Functions (com o envio de e-mail simulado). Não tocam no dev nem na produção. No GitHub rodam antes de aplicar migrações.
+O que é do próprio Supabase (login, Storage, cron, Vault) é imitado em `testes/supabase.sql`.

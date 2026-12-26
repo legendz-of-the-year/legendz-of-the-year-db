@@ -1,0 +1,24 @@
+# Testes do banco e das Edge Functions, num Postgres em memória: não usa segredo nem toca no dev ou na produção.
+# As migrações também passam por aqui antes de serem aplicadas (migracoes.yml).
+name: Testes
+
+on:
+  push:
+    branches: [main, 'feature/**']
+    paths: ['testes/**', 'supabase/functions/**', 'package*.json', 'vitest.config.js', '.github/workflows/testes.yml']
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

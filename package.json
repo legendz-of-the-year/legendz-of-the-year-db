@@ -1,0 +1,13 @@
+{
+  "name": "legendz-of-the-year-db",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "vitest": "^5.1.2"
+  }
+}
